@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Redirect Generator — fixed host (gen.html)</title>
+  <style>
+    html,body{height:100%} body{font-family:Arial,Helvetica,sans-serif;padding:18px;max-width:980px;margin:auto;color:#111;}
+    .section{border:1px solid #e0e0e0;padding:14px;border-radius:8px;margin-bottom:18px;}
+    input[type="text"]{width:72%;padding:8px;border:1px solid #ccc;border-radius:4px;}
+    button{padding:8px 12px;border-radius:6px;border:0;background:#0366d6;color:#fff;cursor:pointer;}
+    .sample{word-break:break-all;color:#0366d6;text-decoration:none}
+    #redirect-ui{display:none}
+    #invalid-message{display:none}
+    #content{display:none}
+  </style>
+
+  <script>
+    /*************** CONFIG: Auto-detect domain ***************/
+    const CONFIG = {
+      // Auto detect domain (without the trailing slash)
+      PUBLIC_HOST: window.location.origin + '/gen.html',
+
+      // Anti-bot threshold
+      suspiciousThreshold: 2
+    };
+
+    /*************** UTIL ***************/
+    function safeBtoa(str){ try { return btoa(str); } catch(e){ return btoa(unescape(encodeURIComponent(str))); } }
+    function safeAtob(s){ try { return atob(s); } catch(e){ try { return decodeURIComponent(escape(atob(s))); } catch(e2){ return null; } } }
+    function uuid(){ if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID(); return 'id-' + Math.random().toString(36).slice(2,12); }
+
+    /*************** ANTI-BOT ***************/
+    function antibotScore(){
+      let score=0, reasons=[];
+      try {
+        if(navigator.webdriver){ score+=3; reasons.push('webdriver'); }
+        const ua=(navigator.userAgent||'').toLowerCase();
+        const headless=['headless','phantomjs','selenium','playwright','trident','puppeteer','webdriver'];
+        for(const s of headless){ if(ua.indexOf(s)!==-1){ score+=2; reasons.push('ua:'+s); break; } }
+        if(!navigator.plugins || navigator.plugins.length===0){ score+=1; reasons.push('no-plugins'); }
+        const langs=navigator.languages||[]; if(!langs||langs.length===0){ score+=1; reasons.push('no-langs'); }
+        if(typeof window.outerWidth==='number' && window.outerWidth===0){ score+=1; reasons.push('outer-zero'); }
+      } catch(e){ console.error(e); }
+      return {score,reasons};
+    }
+
+    /*************** IMMEDIATE REDIRECT LOGIC ***************/
+    (function immediateFlow(){
+      const params = new URLSearchParams(location.search);
+      const w = params.get('w');
+      if(!w){
+        window.addEventListener('DOMContentLoaded', ()=>{ document.getElementById('content').style.display='block'; });
+        return;
+      }
+
+      const decoded = safeAtob(decodeURIComponent(w));
+      if(!decoded){
+        window.addEventListener('DOMContentLoaded', ()=>{ document.getElementById('invalid-message').style.display='block'; document.getElementById('content').style.display='block'; });
+        return;
+      }
+
+      let payload;
+      try{ payload = JSON.parse(decoded); } catch(e){ payload = { u: decoded }; }
+
+      if(!payload || !payload.u){
+        window.addEventListener('DOMContentLoaded', ()=>{ document.getElementById('invalid-message').style.display='block'; document.getElementById('content').style.display='block'; });
+        return;
+      }
+
+      const {score,reasons} = antibotScore();
+      if(score < CONFIG.suspiciousThreshold){
+        try{ window.location.replace(payload.u); } catch(e){ console.error(e); window.addEventListener('DOMContentLoaded', ()=>{ document.getElementById('content').style.display='block'; }); }
+        return;
+      }
+
+      window.addEventListener('DOMContentLoaded', ()=> {
+        document.getElementById('redirect-ui').style.display='block';
+        document.getElementById('antibot-info').textContent = `Score: ${score}. Reasons: ${reasons.join('; ') || 'none'}.`;
+        document.getElementById('redirect-btn').addEventListener('click', ()=> {
+          const btn = document.getElementById('redirect-btn');
+          btn.disabled = true; btn.textContent = 'Verifying...';
+          setTimeout(()=> {
+            if(navigator.webdriver){ alert('Automated environment detected.'); btn.disabled=false; btn.textContent='I am human — Continue'; return; }
+            try{ window.location.replace(payload.u); } catch(e){ alert('Redirect failed.'); }
+          }, 500 + Math.floor(Math.random()*700));
+        }, { once: true });
+
+        document.getElementById('content').style.display='block';
+      });
+
+    })();
+  </script>
+</head>
+
+<body>
+  <h1>Redirect Generator — fixed host (gen.html)</h1>
+
+  <div id="invalid-message" class="section" style="display:none;">
+    <strong>Invalid or malformed encoded payload.</strong>
+    <p>The <code>?w=</code> query is missing or corrupt. Use the generator below to create a valid encoded link.</p>
+  </div>
+
+  <div id="redirect-ui" class="section" style="display:none;">
+    <h3>Anti-bot verification</h3>
+    <p>Move your mouse inside the box and then click the button to continue.</p>
+    <div id="mouse-box" style="border:2px dashed #bbb;height:120px;margin-bottom:10px;display:flex;align-items:center;justify-content:center;">Move mouse here</div>
+    <button id="redirect-btn" disabled>I am human — Continue</button>
+    <div id="antibot-info" style="margin-top:10px;color:#555;font-size:13px;"></div>
+
+    <script>
+      (function(){ const box=document.getElementById('mouse-box'); const btn=document.getElementById('redirect-btn');
+        const enable = ()=>{ btn.disabled=false; box.style.borderColor='#6aa84f'; box.textContent='Interaction detected — click the button'; };
+        box.addEventListener('mousemove', enable, { once:true }); box.addEventListener('touchstart', enable, { once:true });
+      })();
+    </script>
+  </div>
+
+  <div id="content" class="section">
+    <h3>Generate an encoded redirect link</h3>
+    <input id="targetInput" type="text" placeholder="Enter destination URL (e.g. https://example.com/path?q=1)" />
+    <button id="genBtn">Generate</button>
+    <div id="generated" style="margin-top:12px;"></div>
+    <div style="margin-top:10px;color:#666;font-size:13px;">All generated links will start with: <br/><code style="word-break:break-all;">${CONFIG.PUBLIC_HOST}</code></div>
+  </div>
+
+  <script>
+    // Generator wiring
+    document.getElementById('genBtn').addEventListener('click', ()=> {
+      const dest = document.getElementById('targetInput').value.trim();
+      if(!dest) return alert('Enter a destination URL.');
+
+      const payload = { u: dest, r: uuid(), m: 'lp', t: Date.now() }; // Adding timestamp to ensure uniqueness
+      const encoded = safeBtoa(JSON.stringify(payload));
+      // Use exactly PUBLIC_HOST as the visible prefix
+      const host = CONFIG.PUBLIC_HOST || (window.location.origin + window.location.pathname);
+      const final = `${host}?w=${encodeURIComponent(encoded)}`;
+      document.getElementById('generated').innerHTML = `<div><strong>Encoded link:</strong><br/><a class="sample" href="${final}" target="_blank" rel="noopener noreferrer">${final}</a></div>`;
+    });
+
+    // Reveal generator if no w param
+    window.addEventListener('DOMContentLoaded', ()=> {
+      const params = new URLSearchParams(location.search);
+      if(!params.get('w')) document.getElementById('content').style.display='block';
+    });
+  </script>
+
+</body>
+</html>
